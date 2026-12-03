@@ -8,24 +8,41 @@ import android.os.BatteryManager
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Navy = Color(0xFF101D35)
-private val Card = Color(0xFF1B2B48)
-private val Green = Color(0xFF25C878)
-private val Muted = Color(0xFFB5C5D8)
+private val Background = Color(0xFF071426)
+private val Navy = Color(0xFF10243F)
+private val CardTop = Color(0xFF203B5E)
+private val Green = Color(0xFF35E49A)
+private val Cyan = Color(0xFF48C9F5)
+private val Muted = Color(0xFFAFC3D9)
+private val White = Color(0xFFF5FAFF)
+private val Orange = Color(0xFFFFB45C)
+private val Red = Color(0xFFFF727A)
 
 data class BatteryInfo(
     val level: Int = -1,
@@ -47,6 +64,7 @@ class MainActivity : ComponentActivity() {
             val voltageRaw = intent.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1)
             val statusRaw = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
             val pluggedRaw = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
+
             batteryInfo = BatteryInfo(
                 level = if (level >= 0) level * 100 / scale else -1,
                 temperatureC = if (tempRaw >= 0) tempRaw / 10f else null,
@@ -82,66 +100,236 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun BatteryEasyHome(info: BatteryInfo) {
-    Surface(modifier = Modifier.fillMaxSize(), color = Navy) {
-        Column(
-            modifier = Modifier.fillMaxSize().padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column {
-                    Text("باتری آسان هوشمند", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold)
-                    Text("دستیار آفلاین مراقبت از باتری", color = Muted, fontSize = 13.sp)
-                }
-                Text("⚡", color = Green, fontSize = 30.sp)
+    var doctorExpanded by remember { mutableStateOf(false) }
+    val temperature = info.temperatureC
+    val isHot = temperature != null && temperature >= 45f
+    val isWarm = temperature != null && temperature >= 40f
+    val accent = if (isHot) Red else if (isWarm) Orange else Green
+
+    val doctorTitle = when {
+        temperature == null -> "اطلاعات دما در دسترس نیست"
+        isHot -> "دمای باتری بالاتر از حد معمول است"
+        isWarm -> "باتری کمی گرم شده است"
+        info.level in 0..15 -> "شارژ باتری رو به کاهش است"
+        else -> "وضعیت فعلی عادی به نظر می‌رسد"
+    }
+    val doctorAdvice = when {
+        temperature == null -> "گوشی امکان گزارش دمای باتری را در اختیار برنامه نگذاشته است. بعداً دوباره بررسی کن."
+        isHot -> "اگر گوشی در حال شارژ است، شارژ را متوقف کن. استفاده سنگین را کنار بگذار و دستگاه را در محیطی خنک و دور از تابش مستقیم قرار بده تا به‌تدریج خنک شود."
+        isWarm -> "برای کاهش گرما، هنگام شارژ بازی یا برنامه‌های سنگین اجرا نکن و گوشی را از محیط گرم دور نگه دار."
+        info.level in 0..15 -> "در فرصت مناسب از شارژر و کابل سالم و سازگار با گوشی استفاده کن. لازم نیست باتری را عمداً کاملاً خالی کنی."
+        else -> "فعلاً اقدام خاصی لازم نیست. از گرمای زیاد دوری کن و از شارژر استاندارد و سالم استفاده کن."
+    }
+
+    Surface(modifier = Modifier.fillMaxSize(), color = Background) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF153D59).copy(alpha = 0.45f), Color.Transparent),
+                        center = Offset(size.width * 0.9f, size.height * 0.08f),
+                        radius = size.width * 0.7f
+                    ),
+                    radius = size.width * 0.7f,
+                    center = Offset(size.width * 0.9f, size.height * 0.08f)
+                )
+                drawCircle(
+                    color = Cyan.copy(alpha = 0.06f),
+                    radius = size.width * 0.38f,
+                    center = Offset(size.width * 0.02f, size.height * 0.56f)
+                )
             }
+
             Column(
-                modifier = Modifier.fillMaxWidth().background(Card, RoundedCornerShape(24.dp)).padding(22.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(17.dp)
             ) {
-                Text("درصد شارژ فعلی", color = Muted, fontSize = 14.sp)
-                Spacer(Modifier.height(6.dp))
-                Text(if (info.level >= 0) "${info.level}٪" else "--", color = Green, fontSize = 46.sp, fontWeight = FontWeight.Bold)
-                Text(info.status, color = Color.White, fontSize = 14.sp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("BATTERY EASY", color = Cyan, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
+                        Text("باتری آسان هوشمند", color = White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("مراقبت هوشمند، ساده و آفلاین", color = Muted, fontSize = 12.sp)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .shadow(12.dp, CircleShape)
+                            .background(Brush.linearGradient(listOf(Color(0xFF2CDE9A), Color(0xFF1687B8))), CircleShape)
+                            .border(1.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("⚡", fontSize = 27.sp)
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(18.dp, RoundedCornerShape(30.dp))
+                        .background(
+                            Brush.linearGradient(listOf(Color(0xFF1E4567), Color(0xFF122943), Color(0xFF102039))),
+                            RoundedCornerShape(30.dp)
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(30.dp))
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("نمای کلی باتری", color = White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text("● زنده", color = Green, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(184.dp)) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val stroke = 13.dp.toPx()
+                            drawArc(
+                                color = Color.White.copy(alpha = 0.09f),
+                                startAngle = -90f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                style = Stroke(width = stroke, cap = StrokeCap.Round)
+                            )
+                            if (info.level >= 0) {
+                                drawArc(
+                                    brush = Brush.sweepGradient(listOf(Green, Cyan, Green)),
+                                    startAngle = -90f,
+                                    sweepAngle = 360f * info.level.coerceIn(0, 100) / 100f,
+                                    useCenter = false,
+                                    style = Stroke(width = stroke, cap = StrokeCap.Round)
+                                )
+                            }
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(if (info.level >= 0) "\${info.level}٪" else "--", color = White, fontSize = 43.sp, fontWeight = FontWeight.Black)
+                            Text("میزان شارژ", color = Muted, fontSize = 12.sp)
+                            Spacer(Modifier.height(5.dp))
+                            Text(info.status, color = Green, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text("منبع برق: \${info.plugged}", color = Muted, fontSize = 12.sp)
+                }
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("وضعیت لحظه‌ای", color = White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    Text("اطلاعات دستگاه", color = Muted, fontSize = 11.sp)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MetricCard("🌡", "دمای باتری", temperature?.let { "%.1f °C".format(it) } ?: "--", "درجه سانتی‌گراد", Modifier.weight(1f), accent)
+                    MetricCard("⚡", "ولتاژ", info.voltageV?.let { "%.2f V".format(it) } ?: "--", "ولت", Modifier.weight(1f), Cyan)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MetricCard("🔌", "وضعیت شارژ", info.status, "گزارش سیستم", Modifier.weight(1f), Green)
+                    MetricCard("🔋", "منبع تغذیه", info.plugged, "اتصال فعلی", Modifier.weight(1f), Cyan)
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(16.dp, RoundedCornerShape(26.dp))
+                        .background(
+                            Brush.linearGradient(listOf(Color(0xFF174E54), Color(0xFF17344D), Color(0xFF172944))),
+                            RoundedCornerShape(26.dp)
+                        )
+                        .border(1.dp, Green.copy(alpha = 0.35f), RoundedCornerShape(26.dp))
+                        .padding(18.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier.size(46.dp).background(Green.copy(alpha = 0.15f), RoundedCornerShape(15.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("🩺", fontSize = 25.sp)
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("دکتر هوشمند باتری", color = White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("تحلیل آفلاین اطلاعات فعلی", color = Green, fontSize = 11.sp)
+                        }
+                        Text(if (isHot) "!" else "✦", color = accent, fontSize = 24.sp, fontWeight = FontWeight.Black)
+                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text(doctorTitle, color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (doctorExpanded) doctorAdvice else "برای دریافت راهنمای متناسب با دما و میزان شارژ فعلی، بررسی هوشمند را اجرا کن.",
+                        color = Muted,
+                        fontSize = 12.sp,
+                        lineHeight = 19.sp
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(Brush.horizontalGradient(listOf(Color(0xFF2DDB9A), Color(0xFF1BA6B5))))
+                            .clickable { doctorExpanded = !doctorExpanded }
+                            .padding(vertical = 13.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            if (doctorExpanded) "بستن نتیجه بررسی  ↑" else "✦  بررسی هوشمند باتری",
+                            color = Color(0xFF062337),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "این راهنما بر اساس داده‌های قابل‌دسترسی سیستم است و تشخیص قطعی سلامت یا ظرفیت باتری نیست.",
+                        color = Muted.copy(alpha = 0.8f),
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp),
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Text("نسخه ۱.۱ آزمایشی  •  ساخته‌شده با علی آسان", color = Muted, fontSize = 10.sp)
+                }
             }
-            Text("اطلاعات باتری", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                InfoCard("دمای باتری", info.temperatureC?.let { "%.1f °C".format(it) } ?: "ناموجود", Modifier.weight(1f))
-                InfoCard("ولتاژ", info.voltageV?.let { "%.2f V".format(it) } ?: "ناموجود", Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                InfoCard("وضعیت", info.status, Modifier.weight(1f))
-                InfoCard("منبع برق", info.plugged, Modifier.weight(1f))
-            }
-            val advice = when {
-                info.temperatureC == null -> "اطلاعات دما از دستگاه دریافت نشد."
-                info.temperatureC >= 45f -> "دمای باتری بالاست؛ شارژ را متوقف کن و اجازه بده دستگاه در محیطی خنک و ایمن به دمای عادی برگردد."
-                info.temperatureC >= 40f -> "دمای باتری کمی بالاست؛ هنگام شارژ از کار سنگین با گوشی خودداری کن."
-                else -> "فعلاً دمای گزارش‌شده در محدوده معمول است. برای مراقبت بهتر، از گرمای زیاد دوری کن."
-            }
-            Column(modifier = Modifier.fillMaxWidth().background(Card, RoundedCornerShape(20.dp)).padding(18.dp)) {
-                Text("راهنمای هوشمند", color = Green, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                Spacer(Modifier.height(7.dp))
-                Text(advice, color = Color.White, fontSize = 13.sp, lineHeight = 20.sp)
-            }
-            Spacer(Modifier.weight(1f))
-            Text("نسخه آزمایشی ۱.۰ • کاملاً آفلاین", color = Muted, fontSize = 11.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
-            Text(
-                "سلامت باتری در این نسخه اندازه‌گیری نمی‌شود؛ اطلاعات سلامت فقط در صورت پشتیبانی دستگاه و با روش معتبر اضافه خواهد شد.",
-                color = Muted, fontSize = 10.sp, lineHeight = 15.sp
-            )
         }
     }
 }
 
 @Composable
-private fun InfoCard(title: String, value: String, modifier: Modifier = Modifier) {
-    Column(modifier = modifier.background(Card, RoundedCornerShape(18.dp)).padding(15.dp)) {
-        Text(title, color = Muted, fontSize = 12.sp)
-        Spacer(Modifier.height(7.dp))
-        Text(value, color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+private fun MetricCard(
+    icon: String,
+    title: String,
+    value: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    accent: Color
+) {
+    Column(
+        modifier = modifier
+            .heightIn(min = 116.dp)
+            .shadow(10.dp, RoundedCornerShape(22.dp))
+            .background(Brush.linearGradient(listOf(CardTop, Navy)), RoundedCornerShape(22.dp))
+            .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(icon, fontSize = 18.sp)
+            Spacer(Modifier.width(7.dp))
+            Text(title, color = Muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Text(value, color = accent, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+        Text(subtitle, color = Muted.copy(alpha = 0.75f), fontSize = 9.sp)
     }
 }
