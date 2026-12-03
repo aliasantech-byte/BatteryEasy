@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -33,6 +34,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 
 private val Background = Color(0xFF071426)
 private val Navy = Color(0xFF10243F)
@@ -88,7 +90,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val batteryFilter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        registerReceiver(batteryReceiver, batteryFilter)
+        // Read the sticky battery snapshot immediately; do not wait for the next battery event.
+        registerReceiver(null, batteryFilter)?.let { batteryReceiver.onReceive(this, it) }
         setContent { MaterialTheme { BatteryEasyHome(batteryInfo) } }
     }
 
@@ -211,14 +216,14 @@ private fun BatteryEasyHome(info: BatteryInfo) {
                             }
                         }
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(if (info.level >= 0) "\${info.level}٪" else "--", color = White, fontSize = 43.sp, fontWeight = FontWeight.Black)
+                            Text(if (info.level >= 0) "${info.level}٪" else "--", color = White, fontSize = 43.sp, fontWeight = FontWeight.Black)
                             Text("میزان شارژ", color = Muted, fontSize = 12.sp)
                             Spacer(Modifier.height(5.dp))
                             Text(info.status, color = Green, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("منبع برق: \${info.plugged}", color = Muted, fontSize = 12.sp)
+                    Text("منبع برق: ${info.plugged}", color = Muted, fontSize = 12.sp)
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -227,12 +232,32 @@ private fun BatteryEasyHome(info: BatteryInfo) {
                     Text("اطلاعات دستگاه", color = Muted, fontSize = 11.sp)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MetricCard("🌡", "دمای باتری", temperature?.let { "%.1f °C".format(it) } ?: "--", "درجه سانتی‌گراد", Modifier.weight(1f), accent)
-                    MetricCard("⚡", "ولتاژ", info.voltageV?.let { "%.2f V".format(it) } ?: "--", "ولت", Modifier.weight(1f), Cyan)
+                    MetricCard("🌡", "دمای باتری", temperature?.let { String.format(Locale("fa", "IR"), "%.1f °C", it) } ?: "--", "درجه سانتی‌گراد", Modifier.weight(1f), accent)
+                    MetricCard("⚡", "ولتاژ", info.voltageV?.let { String.format(Locale("fa", "IR"), "%.2f V", it) } ?: "--", "ولت", Modifier.weight(1f), Cyan)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     MetricCard("🔌", "وضعیت شارژ", info.status, "گزارش سیستم", Modifier.weight(1f), Green)
                     MetricCard("🔋", "منبع تغذیه", info.plugged, "اتصال فعلی", Modifier.weight(1f), Cyan)
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Brush.linearGradient(listOf(Color(0xFF243E60), Color(0xFF142A45))), RoundedCornerShape(22.dp))
+                        .border(1.dp, Cyan.copy(alpha = 0.22f), RoundedCornerShape(22.dp))
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Text("راهنمای هوشمند خرید شارژر", color = White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text("مدل شناسایی‌شده: ${Build.MANUFACTURER} ${Build.MODEL}", color = Cyan, fontSize = 12.sp)
+                    Text(
+                        "ولتاژی که در آمار باتری می‌بینی، ولتاژ خود باتری است؛ نه ولتاژ خروجی شارژر. برای خرید، شارژر استاندارد و سازگار با مدل دقیق گوشی و فناوری شارژ آن انتخاب کن.",
+                        color = Muted, fontSize = 11.sp, lineHeight = 18.sp
+                    )
+                    Text(
+                        "فعلاً توان و ولتاژ شارژر پیشنهادی را حدس نمی‌زنیم؛ اطلاعات دقیق پشتیبانی شارژ این مدل باید از مشخصات رسمی سازنده تأیید شود.",
+                        color = Orange, fontSize = 11.sp, lineHeight = 18.sp
+                    )
                 }
 
                 Column(
