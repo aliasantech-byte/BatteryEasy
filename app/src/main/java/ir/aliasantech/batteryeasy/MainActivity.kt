@@ -1,6 +1,8 @@
 package ir.aliasantech.batteryeasy
 
+import android.Manifest
 import android.content.BroadcastReceiver
+import android.content.pm.PackageManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -8,6 +10,11 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -35,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 private val Background = Color(0xFF071426)
 private val Navy = Color(0xFF10243F)
@@ -94,7 +102,21 @@ class MainActivity : ComponentActivity() {
         registerReceiver(batteryReceiver, batteryFilter)
         // Read the sticky battery snapshot immediately; do not wait for the next battery event.
         registerReceiver(null, batteryFilter)?.let { batteryReceiver.onReceive(this, it) }
+
+        val alertWork = PeriodicWorkRequestBuilder<BatteryAlertWorker>(15, TimeUnit.MINUTES).build()
+        WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+            "battery_easy_periodic_alerts",
+            ExistingPeriodicWorkPolicy.UPDATE,
+            alertWork
+        )
+
         setContent { MaterialTheme { BatteryEasyHome(batteryInfo) } }
+
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 2001)
+        }
     }
 
     override fun onDestroy() {
@@ -240,6 +262,8 @@ private fun BatteryEasyHome(info: BatteryInfo) {
                     MetricCard("🔋", "منبع تغذیه", info.plugged, "اتصال فعلی", Modifier.weight(1f), Cyan)
                 }
 
+                AlertCenterCard(info)
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -324,10 +348,58 @@ private fun BatteryEasyHome(info: BatteryInfo) {
                     modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 10.dp),
                     horizontalArrangement = Arrangement.Center
                 ) {
-                    Text("نسخه ۱.۱ آزمایشی  •  ساخته‌شده با علی آسان", color = Muted, fontSize = 10.sp)
+                    Text("نسخه ۱.۳ آزمایشی  •  ساخته‌شده با علی آسان", color = Muted, fontSize = 10.sp)
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun AlertCenterCard(info: BatteryInfo) {
+    val temp = info.temperatureC
+    val isHot = temp != null && temp >= 45f
+    val isWarm = temp != null && temp >= 40f
+    val low = info.level in 0..20 && info.plugged == "متصل نیست"
+    val high = info.level >= 80 && info.plugged != "متصل نیست"
+    val headline = when {
+        isHot -> "دمای باتری بالاست"
+        isWarm -> "باتری گرم شده است"
+        low -> "زمان بررسی اتصال شارژر"
+        high -> "شارژ به محدوده پیشنهادی رسیده"
+        else -> "هشدار فعالی شناسایی نشد"
+    }
+    val advice = when {
+        isHot -> "اگر گوشی در حال شارژ است، شارژ را متوقف کن و اجازه بده دستگاه در محیط خنک و ایمن به‌تدریج خنک شود."
+        isWarm -> "هنگام شارژ از بازی و برنامه‌های سنگین دوری کن و گوشی را از محیط گرم دور نگه دار."
+        low -> "شارژ باتری ۲۰٪ یا کمتر است؛ در صورت نیاز آن را به شارژر استاندارد و سازگار متصل کن."
+        high -> "شارژ باتری به ۸۰٪ یا بیشتر رسیده؛ اگر به شارژ کامل نیاز نداری، می‌توانی شارژر را جدا کنی."
+        else -> "مربی در پس‌زمینه وضعیت شارژ و دمای باتری را به‌صورت دوره‌ای بررسی می‌کند."
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Brush.linearGradient(listOf(Color(0xFF263B59), Color(0xFF14263F))), RoundedCornerShape(22.dp))
+            .border(1.dp, (if (isHot) Red else if (isWarm) Orange else Cyan).copy(alpha = 0.35f), RoundedCornerShape(22.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("🔔", fontSize = 20.sp)
+            Spacer(Modifier.width(8.dp))
+            Text("مرکز هشدار هوشمند", color = White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(headline, color = if (isHot) Red else if (isWarm) Orange else Green, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(advice, color = Muted, fontSize = 12.sp, lineHeight = 19.sp)
+        Text(
+            "یادآوری‌ها در پس‌زمینه تقریباً هر ۱۵ دقیقه بررسی می‌شوند؛ ممکن است به‌دلیل مدیریت باتری اندروید با تأخیر برسند. دمای پردازنده یا بدنه در همه گوشی‌ها برای برنامه قابل‌دسترسی نیست؛ فعلاً دمای باتری نمایش داده می‌شود.",
+            color = Muted.copy(alpha = 0.8f), fontSize = 10.sp, lineHeight = 16.sp
+        )
+        Text(
+            "اعلان‌ها به اجازه شما نیاز دارند. این برنامه شارژ را به‌صورت خودکار قطع نمی‌کند.",
+            color = Orange, fontSize = 10.sp, lineHeight = 15.sp
+        )
     }
 }
 
